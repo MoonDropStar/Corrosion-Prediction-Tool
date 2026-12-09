@@ -2600,6 +2600,84 @@ function wire(){
   _sdOpen=Math.max(3,(+$('sd').value||8)); syncCoastCtl();   // init: inland default ⇒ coastal-water-type disabled
 }
 /* DEV v3: interactive Leaflet map — click to drop a pin and fetch that point's climate. Degrades gracefully if Leaflet/tiles are offline. */
+
+/* ---- Offline coastline map -------------------------------------------------
+   Drawn from UK_COAST, the same polyline the offline coast-distance uses, so it
+   needs no tile server and no network. It is deliberately a coastline and not a
+   street map: distance to the shore is what sets the chloride class, and that is
+   what the user is being asked to point at. Click sets lat,lon; wheel zooms about
+   the cursor; drag pans. */
+let _coastBB=null;
+function coastBBoxes(){
+  if(_coastBB) return _coastBB;
+  _coastBB=UK_COAST.map(r=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    for(const p of r){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}
+    return [x0,y0,x1,y1];});
+  return _coastBB;
+}
+function offlineMap(){
+  const host=$('map'); if(!host||typeof UK_COAST==='undefined'||!UK_COAST.length) return false;
+  host.innerHTML=''; host.style.padding='0'; host.style.height='190px'; host.style.position='relative';
+  const cv=document.createElement('canvas');
+  cv.style.cssText='display:block;width:100%;height:190px;cursor:crosshair;border-radius:8px';
+  host.appendChild(cv);
+  const tag=document.createElement('div');
+  tag.style.cssText='position:absolute;right:6px;bottom:4px;font-size:10px;color:var(--ink-3);pointer-events:none';
+  tag.textContent='offline coastline — no tiles required';
+  host.appendChild(tag);
+
+  const st={cx:-3.2, cy:54.8, scale:14};   // scale = px per degree of latitude
+  let pin=null, drag=null, W=0, H=0;
+  const fit=()=>{const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
+    W=Math.max(1,Math.round(r.width)); H=Math.max(1,Math.round(r.height));
+    cv.width=W*d; cv.height=H*d; cv.getContext('2d').setTransform(d,0,0,d,0,0);};
+  const k=()=>Math.cos(st.cy*Math.PI/180);
+  const toXY=(lon,lat)=>[W/2+(lon-st.cx)*st.scale*k(), H/2-(lat-st.cy)*st.scale];
+  const toLL=(x,y)=>[st.cy-(y-H/2)/st.scale, st.cx+(x-W/2)/(st.scale*k())];
+
+  function draw(){
+    const g=cv.getContext('2d');
+    g.fillStyle='#0e141b'; g.fillRect(0,0,W,H);
+    const bb=coastBBoxes();
+    const [latT,lonL]=toLL(0,0), [latB,lonR]=toLL(W,H);
+    g.strokeStyle='#7fa6c0'; g.lineWidth=1.0; g.beginPath();
+    for(let i=0;i<UK_COAST.length;i++){
+      const b=bb[i];
+      if(b[2]<lonL||b[0]>lonR||b[3]<latB||b[1]>latT) continue;
+      const r=UK_COAST[i]; if(r.length<2) continue;
+      let p=toXY(r[0][0],r[0][1]); g.moveTo(p[0],p[1]);
+      for(let j=1;j<r.length;j++){p=toXY(r[j][0],r[j][1]); g.lineTo(p[0],p[1]);}
+    }
+    g.stroke();
+    if(pin){const p=toXY(pin[1],pin[0]);
+      g.strokeStyle='#ff6b8a'; g.lineWidth=2; g.beginPath(); g.arc(p[0],p[1],6,0,6.284); g.stroke();
+      g.beginPath(); g.moveTo(p[0]-9,p[1]); g.lineTo(p[0]+9,p[1]);
+      g.moveTo(p[0],p[1]-9); g.lineTo(p[0],p[1]+9); g.stroke();}
+  }
+  const redraw=()=>{fit();draw();};
+  cv.addEventListener('wheel',e=>{e.preventDefault();
+    const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+    const before=toLL(mx,my);
+    st.scale=clamp(st.scale*(e.deltaY<0?1.25:0.8),6,4000);
+    const after=toLL(mx,my);
+    st.cy+=before[0]-after[0]; st.cx+=before[1]-after[1]; draw();},{passive:false});
+  cv.addEventListener('mousedown',e=>{drag={x:e.clientX,y:e.clientY,cx:st.cx,cy:st.cy,moved:false};});
+  window.addEventListener('mousemove',e=>{if(!drag)return;
+    const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    if(Math.abs(dx)+Math.abs(dy)>3) drag.moved=true;
+    st.cx=drag.cx-dx/(st.scale*k()); st.cy=drag.cy+dy/st.scale; draw();});
+  window.addEventListener('mouseup',e=>{
+    if(drag&&!drag.moved){const r=cv.getBoundingClientRect();
+      const ll=toLL(e.clientX-r.left,e.clientY-r.top);
+      if(e.target===cv){pin=ll; draw();
+        $('loc').value=ll[0].toFixed(4)+','+ll[1].toFixed(4);
+        try{fetchClimate();}catch(_){}}}
+    drag=null;});
+  window.addEventListener('resize',redraw);
+  window.onResolvedLatLon=(la,lo)=>{pin=[la,lo]; if(st.scale<60)st.scale=60; st.cx=lo; st.cy=la; redraw();};
+  redraw();
+  return true;
+}
 function initMap(){
   try{
     const mapOff=(why)=>{ const mi=$('mapInfo'), mp=$('map');
@@ -2607,11 +2685,12 @@ function initMap(){
               mp.innerHTML='<div style="font-size:12px;color:var(--ink-2);line-height:1.5">\u{1F5FA} Map unavailable \u2014 '+why+'</div>'; }
       if(mi) mi.innerHTML='<span style="color:var(--ink-2)">The map only picks a point. Type a postcode, a town or <i>lat,lon</i> above and everything else works unchanged \u2014 distance to the coast is computed offline and does not need the map.</span>'; };
     if(!$('map')) return;
-    if(typeof L==='undefined'){ mapOff('the Leaflet library could not be loaded from cdnjs.cloudflare.com.'); return; }
+    if(typeof L==='undefined'){ if(!offlineMap()) mapOff('the Leaflet library could not be loaded from cdnjs.cloudflare.com.'); return; }
     const m=L.map('map',{zoomControl:true,attributionControl:true}).setView([54.5,-3.2],5);
     const tl=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(m);
     let _tileErr=false; tl.on('tileerror',()=>{ if(_tileErr)return; _tileErr=true;
-      mapOff('tiles from tile.openstreetmap.org were blocked. Previews and sandboxes commonly allow no map tiles; opening this file in a browser normally restores them.'); });
+      try{m.remove();}catch(_){}
+      if(!offlineMap()) mapOff('tiles from tile.openstreetmap.org were blocked.'); });
     const marker=L.marker([53.38,-1.47]).addTo(m);
     m.on('click',e=>{ marker.setLatLng(e.latlng); $('loc').value=e.latlng.lat.toFixed(4)+','+e.latlng.lng.toFixed(4); fetchClimate(); });
     // after any resolve, zoom in to ~11 so the pin's position relative to the coast is unambiguous (low-zoom clicks land km off)
