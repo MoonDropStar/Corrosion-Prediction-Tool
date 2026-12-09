@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# The tool is authored with CRLF line endings. Without this, git normalises to LF
+# on checkout/commit and a one-line change shows as a whole-file diff.
+*.html text eol=crlf
