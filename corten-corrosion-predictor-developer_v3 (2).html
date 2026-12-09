@@ -1256,8 +1256,14 @@ function predict(I){
   // ISO 9223 validity envelope
   if(T<-17||T>28.7) warnings.push('Mean temperature '+fmt(T,1)+'°C is outside the ISO 9223 dose-response validity range (−17…28.7°C) — result extrapolated.');
   if(RH<34||RH>93) warnings.push('Mean RH '+fmt(RH,0)+'% is outside the ISO 9223 range (34…93%) — result extrapolated.');
-  if(Pd>150) warnings.push('SO₂ deposition exceeds the ISO 9223 range (≤150 mg/m²·d).');
-  if(Sd>760) warnings.push('Chloride deposition exceeds the ISO 9223 range (≤760 mg/m²·d).');
+  /* Table 3 of ISO 9223 bounds Pd and Sd BELOW as well as above (0,7 and 0,4). Clean UK inland
+     sites routinely fall under the Pd bound - so2ToPd floors at 0.3 - so the lower bounds are
+     checked too. To Rev. L only the upper bounds were, and a live run at a Scottish postcode
+     returned Pd 0.6 with no warning. */
+  if(Pd>150.4) warnings.push('SO₂ deposition '+fmt(Pd,1)+' mg/m²·d is above the ISO 9223 derivation range (0.7…150.4) — result extrapolated.');
+  else if(Pd<0.7) warnings.push('SO₂ deposition '+fmt(Pd,2)+' mg/m²·d is below the ISO 9223 derivation range (0.7…150.4) — result extrapolated. Clean inland sites commonly sit here; the dose-response function was not fitted this low.');
+  if(Sd>760.5) warnings.push('Chloride deposition '+fmt(Sd,1)+' mg/m²·d is above the ISO 9223 derivation range (0.4…760.5) — result extrapolated.');
+  else if(Sd<0.4) warnings.push('Chloride deposition '+fmt(Sd,2)+' mg/m²·d is below the ISO 9223 derivation range (0.4…760.5) — result extrapolated.');
 
   let metal, r1, b, index=null, suitable=true;
   if(g.base==='aluminium'){
@@ -1723,6 +1729,13 @@ function coastalNow(){return _sdOpen>15;}   // >15 mg/m²·d ⇒ above the inlan
 function syncCoastCtl(){const cx=$('coastExp');const coastal=coastalNow();if(!coastal)_coastFactor=1;if(cx){cx.disabled=!coastal;cx.title=coastal?'About the body of water, not the building. Enclosed/protected water (firth, estuary, sea loch, harbour) carries much less airborne salt than open sea/surf (≈ ×0.4).':'Not applicable — this site is inland (chloride at the background level), so the coastal-water type has no effect on the result.';}}
 function applyCoast(){const f=coastalNow()?coastFactor():1;_coastFactor=f;$('sd').value=Math.max(3,Math.round(_sdOpen*f));$('saltSel').value=sdCategory(+$('sd').value);syncCoastCtl();}
 /* SO₂ from Open-Meteo Air Quality (CAMS, no key): annual-mean concentration µg/m³ → deposition Pd via Vd≈0.8 cm/s (ISO 9225 indicative) */
+/* ug/m3 -> mg/m2.day by an assumed dry-deposition velocity of 8 mm/s (0.008 m/s x 86400 s/d / 1000),
+   floored at 0.3. NOTE this is NOT the conversion ISO 9223 gives. The standard's table footnote to
+   Table 3 states Pd = 0.8 x Pc, which for 0.9 ug/m3 returns 0.72 against this function's 0.62, a
+   difference of about 14 %. The deposition-velocity route is retained as the author's choice, but it
+   is a departure from the standard the rest of this path follows and 8.1 requires it to be reported.
+   The 0.3 floor sits below the standard's own lower bound of 0.7, so a floored value is always an
+   extrapolation of the dose-response function; the envelope check above now says so. */
 function so2ToPd(C){return Math.max(0.3, C*0.008*86400/1000);}   // µg/m³ → mg/m²·day
 function pollCategory(pd){return pd<7?'rural':pd<25?'urban':pd<65?'industrial':'heavy';}
 async function fetchSO2(lat,lon){
