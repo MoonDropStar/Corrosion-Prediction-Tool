@@ -690,6 +690,8 @@
     <div class="hint">Override the engine's internal ISO / ASTM constants.</div>
     <div class="field"><label><input type="checkbox" id="devUncOn" style="margin-right:5px;vertical-align:-1px">Uncertainty band ×unc <span style="color:var(--steel-400)">· P10–P90 spread &amp; the P90 design headline</span></label><input id="devUnc" type="number" value="1.8" min="1" step="0.05"></div>
     <div class="field"><label><input type="checkbox" id="devSdGateOn" style="margin-right:5px;vertical-align:-1px">Weathering patina chloride limit S<sub>d</sub> (mg/m²·day) <span style="color:var(--steel-400)">· default 60</span></label><input id="devSdGate" type="number" value="60" min="0" step="5"></div>
+    <div class="field"><label><input type="checkbox" id="devKCompOn" style="margin-right:5px;vertical-align:-1px">Composition multiplier on the UK plateau rate <span style="color:var(--steel-400)">· Miki V-index, as a ratio against the TRRL-exposed COR-TEN B</span></label></div>
+    <div class="hint"><b>Plateau composition multiplier (Kihira hybrid).</b> The UK plateau <i>k</i> = 0.41 is a <b>measurement</b>, made on the COR-TEN B that TRRL exposed (LR857 Table 1: Cu 0.31, Ni nil, Cr 0.57, Si 0.28, P 0.025 → G101 6.39). Kihira's alloy conversion <b>A/A<sub>SMA</sub></b> (Miki Eq 3) multiplies A in Y = A·t<sup>B</sup>, so within that model it scales the whole curve, long term included — which is what a plateau multiplier has to do. Applied here as a <b>ratio against the TRRL anchor</b>, so the absolute A<sub>SMA</sub> calibration cancels and the anchor material returns 1.00 by construction (checked: the A588 Table 2 analysis returns 1.010). <b>Magnitude channel only</b> — <i>k</i> must be a constant, the tool's own <i>b</i> route already carries a composition nudge so importing Miki's B/B<sub>SMA</sub> would double-count, and this is the conservative of the two channels (<i>k</i>(COR-TEN A) 0.365 against 0.322 for the full rate ratio at 120 yr). <b>Validity:</b> Miki's V is defined for 0.9–2.5; both COR-TEN grades and the anchor sit at V = 0.97–1.05, the bottom of that band where Eq 3’s quartic is least constrained — the multiplier is suppressed to 1.00 outside it. <b>Unresolved:</b> this route and a two-point G101 extrapolation both give <i>k</i>(COR-TEN A) ≈ 0.35–0.37, while Morcillo’s measured A588-vs-A242 margin of 50–100% implies 0.21–0.29. The exposure programme is what settles it.</div>
     <div class="field"><label>Patina exponent model <span style="color:var(--steel-400)">· which formula sets the long-term time-exponent b</span></label>
       <select id="devPatModel">
         <option value="bw">Corrosivity + composition — bWeathering (default)</option>
@@ -810,9 +812,9 @@
         <option value="iso" selected>ISO 9224 nominal — standard-compliant, carbon b=0.523 (default)</option>
         <option value="uk">UK / TRRL field — LR857 / RR233 (conservative)</option>
       </select></div>
-    <div class="hint"><b>UK/TRRL</b>: carbon 0.65→1.0, COR-TEN 0.55–0.74 (boldly→sheltered), failed ~linear — UK-field, ABOVE ISO nominal, more conservative. <b>ISO 9224 nominal</b>: carbon b=0.523, COR-TEN capped ≤0.523, no sheltered uplift — traceable to the standard (note: ISO 9224 publishes no weathering-steel exponent, so COR-TEN &lt; carbon is a bounded in-house choice). The fields below apply in UK mode; galv substrate stays 0.523 in both.</div>
+    <div class="hint"><b>UK/TRRL</b>: carbon 0.65→1.0, COR-TEN 0.577–0.736 boldly exposed and 0.680–0.719 sheltered (RR233 Table 4; the ranges overlap, and shelter acts on the rate rather than on b), failed ~linear — UK-field, ABOVE ISO nominal, more conservative. <b>ISO 9224 nominal</b>: carbon b=0.523, COR-TEN capped ≤0.523, no sheltered uplift — traceable to the standard (note: ISO 9224 publishes no weathering-steel exponent, so COR-TEN &lt; carbon is a bounded in-house choice). The fields below apply in UK mode; galv substrate stays 0.523 in both.</div>
     <div class="row3">
-      <div class="field"><label>Sheltered b-uplift</label><input id="devShelterUp" type="number" value="0.12" step="0.01"></div>
+      <div class="field"><label>Sheltered b-uplift (legacy, 0 = off)</label><input id="devShelterUp" type="number" value="0" step="0.01"></div>
       <div class="field"><label>Carbon a₀ (boldly)</label><input id="devCA0" type="number" value="0.65" step="0.01"></div>
       <div class="field"><label>Carbon ceiling</label><input id="devCCeil" type="number" value="0.72" step="0.01"></div>
     </div>
@@ -969,13 +971,50 @@ const ISO9223REF={
 /* ASTM G101 atmospheric-corrosion-resistance index (mass %) */
 function g101(c){const Cu=+c.Cu||0,Ni=+c.Ni||0,Cr=+c.Cr||0,Si=+c.Si||0,P=+c.P||0;
   return 26.01*Cu+3.88*Ni+1.20*Cr+1.49*Si+17.28*P-7.29*Cu*Ni-9.10*Ni*P-33.39*Cu*Cu;}
-/* ISO 9224:2012 — cumulative loss D(t)=r·t^b for t≤20, linear (tangent) extension beyond */
-function lossAt(r,b,t){if(t<=20)return r*Math.pow(t,b);
-  const D20=r*Math.pow(20,b),slope=r*b*Math.pow(20,b-1);return D20+slope*(t-20);}
+/* LONG-TERM STAGE.
+   'iso9224'  — as the standard writes it: power law to a 20-yr knee, then linear at the
+                power law's own tangent there,  r_lin = b·r·20^(b-1).
+   'uk'       — from UK field data (McKenzie, TRRL RR233 Table 2, 35 COR-TEN B series at
+                9 British sites). Within-series annual increments stop decaying at year 4,
+                not year 20, and the rate beyond it is 10.9 µm/yr median across 14 non-marine
+                series = 0.41·r_corr (P90 0.47) — about 5x the tangent construction, which
+                gives 2.26 µm/yr at the same site. Morcillo (2013) Table 3 measures a median
+                of 7.5 µm/yr at 30 non-marine C3 sites, agreeing with the field data and not
+                with the construction. RR233 §4 recommends a steady-state rate in terms.
+   Default: 'uk'. Switch to 'iso9224' for a strictly standard-traceable submission —
+   it will under-predict long-term loss by roughly a factor of five.
+   NOTE — the UK basis is a two-part empirical fit, not a tangent join, so the RATE steps
+   up at the knee (4.99 -> 11.90 um/yr at r=29.03, b=0.43). Cumulative loss stays
+   continuous; only its derivative jumps. The step exists because the exponent comes from
+   the 30-45 deg global series and the linear rate from UK field positions. The exponent
+   that WOULD make the rate continuous here is 0.683, which falls inside RR233's own fitted
+   range of 0.577-0.736 — the two halves of the UK evidence agree with each other. The step
+   costs 29 um of under-predicted loss over the first five years, 2.0% of the 120-year
+   total, so it is declared rather than patched: forcing continuity by raising b would
+   break the grade comparison the exponent exists for. */
+const LT={basis:'uk', isoKnee:20, ukKnee:5, ukK:0.41, ukKchar:0.47,
+          ukKws:0.41, ukKwsChar:0.47, ukKcarbon:0.68,
+          ukKmode:'measured', ukKmult:1, ukKmiki:null};   // k is grade-specific — see setLTGrade(). ukKmult is the Miki composition multiplier on the plateau (1 = off, the measured TRRL value)
+/* RR233 Tables 2 and 3 expose COR-TEN B and mild steel at the SAME positions. In the first
+   year the two are nearly alike (B/mild = 0.90 median, 16 pairs): composition barely moves
+   r_corr, which is why §6.1 anchors both on the carbon-steel rate. In the steady state they
+   are not: B/mild = 0.57 (6 pairs, range 0.48-0.81), and k = r_ss/r1 is 0.428 for COR-TEN B
+   against 0.681 for mild steel, a difference of -0.237 with exact permutation p = 0.022.
+   The weathering benefit therefore lives in the LONG-TERM rate, not in a steeper transient.
+   Applying the weathering k to plain carbon steel would under-predict it by about 1.6x. */
+function setLTGrade(base){   // LT.ukKmult is 1 unless the Miki composition mode is on
+  const m=(base==='weathering'&&isFinite(LT.ukKmult)&&LT.ukKmult>0)?LT.ukKmult:1;
+  LT.ukK     = (base==='weathering') ? LT.ukKws*m     : LT.ukKcarbon;
+  LT.ukKchar = (base==='weathering') ? LT.ukKwsChar*m : LT.ukKcarbon; }
+function ltKnee(){return LT.basis==='iso9224'?LT.isoKnee:LT.ukKnee;}
+function ltRate(r,b){const K=ltKnee();
+  return LT.basis==='iso9224' ? r*b*Math.pow(K,b-1) : LT.ukK*r;}
+function lossAt(r,b,t){const K=ltKnee(); if(t<=K)return r*Math.pow(t,b);
+  return r*Math.pow(K,b)+ltRate(r,b)*(t-K);}
 /* time (yr) to reach a cumulative loss L (inverse of lossAt) */
-function timeToLoss(r,b,L){if(r<=0)return Infinity;const D20=r*Math.pow(20,b);
-  if(L<=D20)return Math.pow(L/r,1/b);
-  const slope=r*b*Math.pow(20,b-1);return 20+(L-D20)/slope;}
+function timeToLoss(r,b,L){if(r<=0)return Infinity;const K=ltKnee(),DK=r*Math.pow(K,b);
+  if(L<=DK)return Math.pow(L/r,1/b);
+  const slope=ltRate(r,b);return slope>0?K+(L-DK)/slope:Infinity;}
 /* ISO 9224 mean time-exponents */
 const B_EXP={steel:0.523,zinc:0.813,copper:0.667,aluminium:0.728};
 /* Zinc COATING life is estimated LINEARLY per EN ISO 14713-1 (life = coating thickness ÷ rate) — the galvanising-specific
@@ -1048,6 +1087,36 @@ function kihiraBSMA(A){   // Appendix A — B_SMA natural band from A_SMA (mm); 
   else if(A<=0.1){U=0.76500*Math.log10(A/0.1)+1.0; L=0.66937*Math.log10(A/0.1)+0.8;}     // A.1c / A.2c
   else {U=1.0;L=0.8;}                                                                      // A.1d / A.2d
   return {U,L,mid:(U+L)/2};}
+/* ---- Miki/Kihira composition multiplier on the UK PLATEAU rate -------------
+   The UK plateau k = 0.41 is a MEASUREMENT, made on the COR-TEN B that TRRL
+   exposed (LR857 Table 1 -> TRRL_COMP). Kihira's alloy conversion A/A_SMA
+   (Miki Eq 3) multiplies A in Y = A*t^B, so within that model it scales the
+   whole curve, long term included -- which is what a plateau multiplier must do.
+   Taken as a RATIO against the TRRL anchor, so the absolute A_SMA calibration
+   cancels and the anchor material returns 1.00 by construction (checked: the
+   A588 Table 2 analysis returns 1.010).
+   MAGNITUDE CHANNEL ONLY, deliberately: (a) k must be a constant, and the full
+   Kihira rate ratio is a function of the design life; (b) the tool's own b route
+   already carries a composition nudge (cS), so importing Miki's B/B_SMA as well
+   would double-count composition; (c) it is the conservative of the two -- at the
+   illustrative inland C3 case the magnitude channel gives k(COR-TEN A) = 0.365
+   against 0.322 for the full rate ratio at 120 yr.
+   VALIDITY: Miki's V is defined for 0.9 <= V <= 2.5. Both COR-TEN grades and the
+   TRRL anchor sit at V = 0.97-1.05, the bottom of that band, where Eq 3's quartic
+   is least constrained. The multiplier is therefore reported with its V values
+   and is suppressed (returns 1) if either V falls outside the band.
+   NOTE the disagreement this does not resolve: two composition routes (this one
+   and a two-point G101 extrapolation) both give k(COR-TEN A) ~ 0.35-0.37, while
+   Morcillo's measured A588-vs-A242 margin of 50-100% implies 0.21-0.29. The
+   exposure programme is what settles it. */
+function mikiAr(V){const iv=1/clamp(V,0.9,2.5);
+  return -0.144+4.95*iv-13.37*iv*iv+15.03*iv*iv*iv-5.45*iv*iv*iv*iv;}   // Miki Eq 3  A/A_SMA
+function mikiBr(V){return 0.5545+0.45/clamp(V,0.9,2.5);}                // Miki Eq 4  B/B_SMA
+function kMiki(comp,kfill){   // plateau multiplier for this grade, vs the TRRL-exposed anchor
+  const vG=mikiV(comp||{},kfill), vA=mikiV(TRRL_COMP,kfill);
+  const arG=mikiAr(vG), arA=mikiAr(vA);
+  const inBand=(vG>=0.9&&vG<=2.5&&vA>=0.9&&vA<=2.5&&arA>0);
+  return {vG:vG,vA:vA,arG:arG,arA:arA,inBand:inBand,mult:inBand?arG/arA:1};}
 function kihira(ASMA,comp,k){   // ASMA = JIS-SMA first-year loss (mm, the env "partial severity") → kinetics + Appendix A B_SMA band
   const A=ASMA, V=clamp(mikiV(comp,k),0.9,2.5), iv=1/V;
   const Ar=-0.144+4.95*iv-13.37*iv*iv+15.03*iv*iv*iv-5.45*iv*iv*iv*iv;   // Eq 3  A/A_SMA
@@ -1107,11 +1176,20 @@ const ALUM_ALLOYS={
 /* ===================== prediction engine ===================== */
 function predict(I){
   const g=GRADES[I.grade], comp=I.comp, T=I.T, RH=I.RH, Pd=I.Pd, Sd=I.Sd;
+  setLTGrade(g.base);                                      // k is grade-specific (RR233 Tables 2 & 3)
   const dev=I.dev||{};                                       // DEV build overrides
   const alAlloy=ALUM_ALLOYS[I.alumAlloy]||ALUM_ALLOYS['3xxx'];   // aluminium alloy-series pit susceptibility
   const alFinish=ALUM_FINISH[I.alumFinish]||ALUM_FINISH['bare']; // aluminium protective finish (option)
   const sdGate=(dev.sdGateOn&&isFinite(dev.sdGate)&&dev.sdGate>0)?dev.sdGate:60;   // (#4) weathering patina chloride gate
   const patModel=dev.patModel||'bw';   // user-picked patina exponent formula
+  /* Miki/Kihira composition multiplier on the UK plateau. Default OFF: with it off
+     the plateau stays the measured TRRL value for the grade class, unchanged. */
+  LT.ukKmult=1; LT.ukKmiki=null; LT.ukKmode='measured';
+  if(dev.kCompOn && g.base==='weathering'){
+    const km=kMiki(g.comp, dev.kihira);
+    if(km.inBand){ LT.ukKmult=km.mult; LT.ukKmiki=km; LT.ukKmode='miki'; }
+  }
+  setLTGrade(g.base);   // re-apply now that the multiplier is known
   let kihiraA=null;   // Kihira A_SMA (mm) — set in the weathering branch from the chosen source (ISO rate or Z-index)
   let kihiraXT=0, kihiraTreat=null;   // Kihira Section-5 surface treatment: T-function onset delay (yr) + {pA,pB,XT,name}
   const isoMode=(dev.expBasis==='iso');   // exponent basis — ISO 9224 nominal (traceable) vs UK/TRRL field (default, above ISO)
@@ -1131,7 +1209,21 @@ function predict(I){
   // weathering exponent — hard suitable/failed step, or (taper on) a continuous blend. Only CALLED after `suitable`/`cat` are set.
   const weatherB=(idx)=>{ const bB=patinaB(idx,rEnv), bF=failB(idx); return taperOn ? bB+taperW(Sd)*(bF-bB) : (suitable?bB:bF); };
   // UK/TRRL (LR857/RR233) exposure & carbon-steel exponent knobs (ISO mode → no uplift, carbon flat 0.523)
-  const shelterUp=isoMode?0:((isFinite(dev.shelterUp)&&dev.shelterUp>=0)?+dev.shelterUp:0.12);   // sheltered/unwashed surfaces lose more (b 0.68–0.74 vs 0.577)
+  /* SHELTER. Paired positions at Banstead (RR233 Table 2: fascia and sheltered, each in a
+     vertical and a horizontal attitude at one site) separate two effects usually conflated.
+     Shelter scales the RATE and leaves the exponent alone: sheltered/bold = 0.51 vertical,
+     0.43 horizontal, while the exponent moves by -0.008 and +0.012 respectively. ATTITUDE
+     moves the exponent and leaves the rate alone: vertical fascia 0.727 vs horizontal 0.624,
+     +0.103, exact permutation p = 0.029. The earlier b-uplift put the shelter effect on the
+     wrong parameter; it is kept only as a legacy switch.
+     The rate factor is not one number. Morcillo (2013), 23 paired UN/ECE stations, inverts
+     about 40 µm of first-year carbon-steel loss: below it shelter is mildly protective
+     (mean 0.87, range 0.56–1.18), above it aggressive (mean 1.37, range 0.82–1.96). Banstead
+     is an inland low-corrosivity site and sits at the protective end. Sheltered MARINE is
+     out of scope either way — RR233 records pits to 522 µm and advises against the use. */
+  const shelterUp=0;                                        // legacy b-uplift, retired
+  const shelterLegacyUp=isoMode?0:((isFinite(dev.shelterUp)&&dev.shelterUp>=0)?+dev.shelterUp:0);
+  const shelterRateF=(r1cs)=>(r1cs>40?1.37:0.87);           // rate factor, Morcillo 2013
   const cA0=(isFinite(dev.cA0)&&dev.cA0>0)?+dev.cA0:0.65, cCeil=(isFinite(dev.cCeil)&&dev.cCeil>0)?+dev.cCeil:0.72, cFailB=(isFinite(dev.cFail)&&dev.cFail>0)?+dev.cFail:1.0;
   const pitF=(isFinite(dev.pitF)&&dev.pitF>0)?+dev.pitF:4.5;
   const carbonBexp=(sheltered,harsh)=>{ if(isoMode) return B_EXP.steel; if(harsh) return cFailB; let cb=clamp(cA0+(rEnv-10)/95*(cCeil-cA0),cA0,cCeil); if(sheltered) cb=clamp(cb+shelterUp,cA0,0.95); return cb; };   // UK mild-steel exponent, always ≥ weathering; ISO mode → 0.523
@@ -1171,7 +1263,7 @@ function predict(I){
     if(patModel==='kihira'){ kihiraA = (dev.kihira && dev.kihira.asma==='z') ? kihiraZ(I,dev).ASMA : rEnv/1000; }   // A_SMA source: ISO 9223 first-year rate (default) or the Kihira Z-index (Eqs 5–7)
     if(patModel==='kihira' && suitable){ r1 = kihiraA*1000 * kihira(kihiraA,comp,dev.kihira).r1mult; }   // grade first-year loss = A_SMA × Miki A/A_SMA (COR-TEN ≈ ×0.97–1.02; advanced 3Ni ≈ ×0.58)
     b = weatherB(index);  // patina active → UK-calibrated exponent (site corrosivity + G101); patina failed → ~linear (bFail); taper on → continuous blend
-    if(suitable && I.shelter==='sheltered' && patModel!=='trrl' && patModel!=='kihira'){ b=clamp(b+shelterUp,b,0.90); notes.push({t:'Sheltered / not rain-washed: chloride &amp; debris are not washed off, so the patina is less protective and loss is more linear — TRRL RR233 measured exponents 0.68–0.74 here vs 0.577 boldly-exposed. Applied a +'+fmt(shelterUp,2)+' uplift to the ISO 9224 exponent (b='+fmt(b,3)+').',c:'warn'}); }
+    if(suitable && I.shelter==='sheltered' && patModel!=='trrl' && patModel!=='kihira'){ if(shelterLegacyUp>0) b=clamp(b+shelterLegacyUp,b,0.90); notes.push({t:'Sheltered / not rain-washed: chloride &amp; debris are not washed off. RR233 Table 4 gives sheltered exponents of 0.680 (Comar) and 0.719 (Banstead) against 0.577 for Seabegs in open exposure; note that its 0.736 is Seabegs FASCIA, which is boldly exposed, not sheltered. Paired positions at Banstead show shelter scaling the RATE by about 0.5 and leaving the exponent unchanged, so the effect is applied to the rate, not to b. Sheltered marine is outside the envelope — RR233 records pits to 522 µm there.',c:'warn'}); }
     if(suitable && patModel==='kihira'){ const K=kihira(kihiraA,comp,dev.kihira), L50=(r1*Math.pow(50,b))/1000, L100=(r1*Math.pow(100,b))/1000, durable=L50<=0.3;
       const zSrc=(dev.kihira && dev.kihira.asma==='z'), Zi=zSrc?kihiraZ(I,dev):null;
       notes.push({t:'<b>Kihira durable-state model</b> (Nippon Steel; Corrosion Science 47, 2005 — the Japanese Specification for Highway Bridges method). Penetration Y = A·t<sup>B</sup>: first-year loss A = '+fmt(r1/1000,3)+' mm (A_SMA '+fmt(K.ASMA,3)+' mm × Miki A/A_SMA '+fmt(K.Ar,3)+'), constant exponent B = '+fmt(b,3)+' (B_SMA '+fmt(K.BSMA,3)+' from the Appendix A band × B/B_SMA '+fmt(K.Br,3)+', Miki V = '+fmt(K.V,3)+' from composition). Predicted loss ≈ <b>'+fmt(L50,3)+' mm/side @ 50 yr</b>, '+fmt(L100,3)+' mm @ 100 yr. '+(durable?'Within the <b>durable-state criterion</b> (≤ 0.3 mm/side over 50 yr; ≤ 0.5 mm over 100 yr) → thin protective rust, semi-eternal service life.':'<b>Exceeds the durable-state criterion (>0.3 mm/side @ 50 yr)</b> → risk of thick, flaky (anomalous) rust; Japanese guidance would specify a more-alloyed grade (e.g. 3Ni advanced) or protection here.')+' <b>A_SMA source:</b> '+(zSrc?'<b>Kihira Z-index (Eqs 5–7)</b> — Z = '+fmt(Zi.Z,3)+' → A_SMA '+fmt(Zi.ASMA,3)+' mm, from TOW '+fmt(I.tow,0)+'%, wind '+fmt(Zi.W,1)+' m/s, chloride '+fmt(Sd/100,3)+' &amp; SO₂ '+fmt(Pd/100,3)+' mdd, T '+fmt(T,1)+'°C. <span style="color:var(--warn)">Kihira did not publish j &amp; e; defaults (j='+fmt(Zi.j,2)+', e='+fmt(Zi.e,0)+') are reasoned estimates (Node-tuned to the paper\'s Chiba worked example) — tune to your data.</span>':'the ISO 9223 first-year rate ('+fmt(rEnv,1)+' µm/yr) — the traceable default. Switch to the Z-index route in the dev panel for the paper\'s own environmental method.')+' Calibrated to Japanese <b>under-girder (sheltered) regional-standard</b> exposure → conservative vs the boldly-exposed ISO/TRRL bases. Miki’s V uses Cu/Ni/P/Si/(C/Mn/S) — not Cr.',c:durable?'ok':'warn'}); }
@@ -1219,6 +1311,8 @@ function predict(I){
   const calibrated=(calState!=='none');
   // P10–P90 band: tightest with a site coupon, intermediate on a house baseline, widest on generic data
   let unc = calState==='site'?1.25 : calState==='house'?1.45 : 1.8;
+  if(dev.kCompOn && LT.ukKmiki) devActive.push('plateau ×'+fmt(LT.ukKmult,3)+' (Miki V '+fmt(LT.ukKmiki.vG,3)+')');
+  else if(dev.kCompOn) devActive.push('plateau multiplier requested but V out of band');
   if(dev.uncOn&&isFinite(dev.unc)&&dev.unc>=1) unc=dev.unc;   // (#3) overridable uncertainty band
 
   // ===== DEVELOPER OVERRIDES (developer build only) — manual steel params + corrosion factors =====
@@ -1240,7 +1334,7 @@ function predict(I){
   // ASTM G101 index override — on a suitable weathering grade also re-derives b unless b is overridden
   if(dev.indexOn&&isFinite(dev.index)){
     index=dev.index; devActive.push('G101 index='+fmt(index,2));
-    if(g.base==='weathering'&&!dev.bOn){ b=weatherB(index); if(suitable&&I.shelter==='sheltered') b=clamp(b+shelterUp,b,0.90); }   // re-derive with the new index (respects taper/step + suitability + shelter uplift)
+    if(g.base==='weathering'&&!dev.bOn){ b=weatherB(index); if(suitable&&I.shelter==='sheltered'&&shelterLegacyUp>0) b=clamp(b+shelterLegacyUp,b,0.90); }   // re-derive with the new index; shelter now acts on the rate, so the b-uplift is legacy only
   }
   // first-year rate r1 override
   if(dev.r1On&&isFinite(dev.r1)&&dev.r1>0){ r1=dev.r1; rSteel=dev.r1; cat=category(rSteel); devActive.push('r<sub>corr</sub>='+fmt(r1,2)+' µm/yr'); }
@@ -1250,6 +1344,23 @@ function predict(I){
   if(dev.fyMode==='mult'&&isFinite(dev.fyVal)){ r1*=dev.fyVal; rSteel*=dev.fyVal; cat=category(rSteel); devActive.push('first-year ×'+fmt(dev.fyVal,2)); }
   else if(dev.fyMode==='abs'&&isFinite(dev.fyVal)&&dev.fyVal>0){ r1=dev.fyVal; rSteel=dev.fyVal; cat=category(rSteel); devActive.push('first-year set '+fmt(dev.fyVal,2)+' µm/yr'); }
   // projection corrosion factor → sets the loss at the design-life year; re-derive b so the power curve passes through it (not galv's two-stage model)
+  /* Shelter is applied here, to the RATE, after every first-year override and before the
+     projection solver. Paired Banstead positions (RR233) show the exponent unmoved by
+     shelter, so b is left alone; the factor is Morcillo's 23-station split about 40 µm of
+     first-year carbon-steel loss. Marine shelter is already refused by the gate. */
+  if(I.shelter==='sheltered' && g.base!=='galv' && r1>0){
+    const sf=shelterRateF(rSteel);
+    r1*=sf;
+    notes.push({t:'Shelter applied to the rate, not the exponent: first-year carbon-steel loss is '
+      +fmt(rSteel,1)+' µm/yr, '+(rSteel>40?'above':'below')+' the ~40 µm threshold at which rain shelter '
+      +(rSteel>40?'becomes aggressive because retained chloride and sulfate are never washed off'
+                 :'is mildly protective because time of wetness falls and there is little to wash off')
+      +'. Rate × '+fmt(sf,2)+' (Morcillo 2013, 23 paired UN/ECE stations: mean 0.87 below the threshold, '
+      +'1.37 above). Paired positions at Banstead in RR233 give 0.51 vertical and 0.43 horizontal at an '
+      +'inland site, consistent with the protective end. The exponent is unchanged, because the same '
+      +'paired data move it by less than 0.02.', c: rSteel>40?'warn':'ok'});
+    devActive.push('shelter rate ×'+fmt(sf,2));
+  }
   if((dev.projMode==='mult'||dev.projMode==='abs')&&isFinite(dev.projVal)&&dev.projVal>0&&g.base!=='galv'){
     const lifeY=I.life||60;
     if(lifeY>1&&r1>0){
@@ -1344,7 +1455,7 @@ function predict(I){
                : (g.base==='aluminium')               ? Math.min(alPitF*lossSideAt(life,1), thk_um) : null;   // µm per side, capped at the section
   const pitFused = (g.base==='aluminium') ? alPitF : pitF;   // the factor actually applied (for the display note)
   const pitKind  = (g.base==='aluminium') ? 'aluminium' : 'weathering';
-  const rate20 = lossSideAt(20,1)/20;   // mean per-side rate to 20 yr (µm/yr) — vs TRRL 4–25 steady-state band
+  const rate20 = lossSideAt(20,1)/20;   // mean per-side rate to 20 yr (µm/yr) — vs TRRL 4–25 steady-state band (RR233 gives 10.9 median, 4.3–14.3, at 14 non-marine UK series)
 
   return {grade:g,metal,rSteel,r1,b,cat,index,suitable,warnings,notes,series,kBand,unc,calibrated,calState,houseCal:I.houseCal,_loss:lossSideAt,head,slf,pitEst,rate20,pitF:pitFused,pitKind,alAlloyName:(g.base==='aluminium'?alAlloy.name:null),
     life,faces,thk_um,atLife,atLifeLo,atLifeHi,pct,pctLo:atLifeLo/thk_um*100,pctHi:atLifeHi/thk_um*100,
@@ -1419,7 +1530,7 @@ function benchmark(P){
   const CB={C1:[0.3,1.3],C2:[1.3,25],C3:[25,50],C4:[50,80],C5:[80,200],CX:[200,700]};   // ISO 9223 first-yr rate bounds
   const wf={C1:0.55,C2:0.55,C3:0.55,C4:0.75,C5:1.0,CX:1.0};                              // weathering-steel patina benefit (diminishes when aggressive)
   const cats=['C1','C2','C3','C4','C5','CX'];
-  const proj=(r,b,t)=>r*Math.pow(t,b);                                                   // ISO 9224 D(t)=r·t^b (t≤20)
+  const proj=(r,b,t)=>r*Math.pow(t,b);                                                   // pure power law, for the category comparison table only — no long-term stage
   const rows=cats.map(c=>{const cb=CB[c];
     return {cat:c,
       carbon:[proj(cb[0],0.523,20),proj(cb[1],0.523,20)],
@@ -1615,6 +1726,7 @@ function readInputs(){
       slfOn:$('devSlfOn').checked, slf:{A:+$('devSlfA').value,C:+$('devSlfC').value,F:+$('devSlfF').value,G:+$('devSlfG').value},
       uncOn:$('devUncOn').checked, unc:+$('devUnc').value, gaMap:$('devGaMap').value, galvOn:$('devGalvOn').checked,
       sdGateOn:$('devSdGateOn').checked, sdGate:+$('devSdGate').value,
+      kCompOn:$('devKCompOn').checked,
       patModel:$('devPatModel').value, pat:{a:+$('devPatA').value,s:+$('devPatS').value,lo:+$('devPatLo').value,hi:+$('devPatHi').value},
       patUk:{a:+$('devPatUkA').value,s:+$('devPatUkS').value,lo:+$('devPatUkLo').value,hi:+$('devPatUkHi').value},
       bw:{a0:+$('devBwA0').value,rP:+$('devBwRp').value,rD:+$('devBwRd').value,ceil:+$('devBwCeil').value,cS:+$('devBwCs').value,cP:+$('devBwCp').value,cC:+$('devBwCc').value,fl:+$('devBwFl').value},
@@ -1842,7 +1954,7 @@ function render(R){
 
     `<div class="subh">Methodology &amp; assumptions</div>`+
     `<div class="note" style="font-size:11.5px;line-height:1.6">
-      <b>Method.</b> First-year corrosion rate &amp; corrosivity category from the <b>ISO 9223:2012</b> dose-response (Annex B) using mean temperature, relative humidity, SO₂ deposition P<sub>d</sub> and chloride deposition S<sub>d</sub>. Cumulative loss projected as <b>D(t)=r·t<sup>b</sup></b> (<b>ISO 9224:2012</b>), linear beyond 20 yr. Weathering-steel patina from the <b>ASTM G101</b> resistance index (MTC composition), with <b>EN 10025-5 / ASTM A606</b> suitability rules; galvanising life per <b>EN ISO 14713-1</b>.<br>
+      <b>Method.</b> First-year corrosion rate &amp; corrosivity category from the <b>ISO 9223:2012</b> dose-response (Annex B) using mean temperature, relative humidity, SO₂ deposition P<sub>d</sub> and chloride deposition S<sub>d</sub>. Cumulative loss projected as <b>D(t)=r·t<sup>b</sup></b> (<b>ISO 9224:2012</b>), linear beyond a ${LT.basis==='iso9224'?'20-year knee at the power law\'s own tangent rate (ISO 9224 as written)':String(LT.ukKnee)+'-year knee at '+LT.ukK+'&middot;r<sub>corr</sub>, from UK field data (TRRL RR233; the standard\'s tangent construction under-predicts the long-term rate by about five times)'}. Weathering-steel patina from the <b>ASTM G101</b> resistance index (MTC composition), with <b>EN 10025-5 / ASTM A606</b> suitability rules; galvanising life per <b>EN ISO 14713-1</b>.<br>
       <b>Long-term exponent basis:</b> ${R.expBasisLabel}.<br>
       <b>Key assumptions (carry uncertainty beyond the ISO ±factor-2 scatter):</b> the weathering-steel time-exponent is set by an indicative relationship that responds to both site corrosivity and the ASTM G101 composition index (ISO 9224 publishes no weathering-steel exponent; these constants are reasoned to bracket measured field behaviour, not yet least-squares-fitted to a published dataset); chloride is estimated from straight-line distance-to-coast (× a sheltered-water factor), not measured; SO₂ deposition is derived from modelled air-quality concentration via an assumed deposition velocity (≈0.8 cm/s). Exposed-face count and exposure class are user judgements.<br>
       <b>Not modelled — assess separately:</b> underside / interstitial condensation; metal surface temperature vs air; pollutants other than SO₂ (NO<sub>x</sub>, ammonia, particulates); coatings/paint systems (use ISO 12944); manufacturing, storage and transit. <b>Localised attack — lap/crevice, cut-edge, bimetallic, pitting, de-icing salt, run-off staining — is flagged qualitatively only and is not added to the loss curve, yet it frequently governs real failures.</b><br>
@@ -2365,7 +2477,7 @@ function wire(){
   // chart comparison: pin the current curve / clear, and reset-all
   $('devPinBtn').addEventListener('click',()=>{
     const inp=readInputs(), d=inp.dev||{}, gname=GRADES[inp.grade].name.split('—')[0].trim();
-    const tuned=(d.r1On||d.bOn||d.drfOn||d.patModel==='legacy'||d.patModel==='trrl'||d.patModel==='kihira'||d.uncOn||d.sdGateOn||d.densityOn||d.indexOn||d.fyMode!=='off'||d.projMode!=='off');
+    const tuned=(d.r1On||d.bOn||d.drfOn||d.patModel==='legacy'||d.patModel==='trrl'||d.patModel==='kihira'||d.uncOn||d.sdGateOn||d.kCompOn||d.densityOn||d.indexOn||d.fyMode!=='off'||d.projMode!=='off');
     COMPARE.push({label:gname+(tuned?' (tuned)':'')+' · '+inp.life+'yr', input:inp});
     while(COMPARE.length>5)COMPARE.shift();
     saveCompare(); updateCmpList(); compute();
