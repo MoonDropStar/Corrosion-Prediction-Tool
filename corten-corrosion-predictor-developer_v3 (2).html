@@ -992,8 +992,8 @@ function g101(c){const Cu=+c.Cu||0,Ni=+c.Ni||0,Cr=+c.Cr||0,Si=+c.Si||0,P=+c.P||0
    costs 29 um of under-predicted loss over the first five years, 2.0% of the 120-year
    total, so it is declared rather than patched: forcing continuity by raising b would
    break the grade comparison the exponent exists for. */
-const LT={basis:'uk', isoKnee:20, ukKnee:5, ukK:0.41, ukKchar:0.47,
-          ukKws:0.41, ukKwsChar:0.47, ukKcarbon:0.68,
+const LT={basis:'uk', isoKnee:20, ukKnee:5, ukK:0.41,
+          ukKws:0.41, ukKcarbon:0.68, ukKfloor:0.299, ukKclamp:null,
           ukKmode:'measured', ukKmult:1, ukKmiki:null};   // k is grade-specific — see setLTGrade(). ukKmult is the Miki composition multiplier on the plateau (1 = off, the measured TRRL value)
 /* RR233 Tables 2 and 3 expose COR-TEN B and mild steel at the SAME positions. In the first
    year the two are nearly alike (B/mild = 0.90 median, 16 pairs): composition barely moves
@@ -1002,10 +1002,18 @@ const LT={basis:'uk', isoKnee:20, ukKnee:5, ukK:0.41, ukKchar:0.47,
    against 0.681 for mild steel, a difference of -0.237 with exact permutation p = 0.022.
    The weathering benefit therefore lives in the LONG-TERM rate, not in a steeper transient.
    Applying the weathering k to plain carbon steel would under-predict it by about 1.6x. */
+/* The composition multiplier is BOUNDED here. With the anchor fixed at TRRL_COMP the
+   reachable multiplier is about 0.49..1.10, so k cannot be driven above the plain-carbon
+   value and the ceiling is a formality; the FLOOR is what binds. Unbounded below, k runs
+   to ~0.20, far under the lowest value the UK exposure record supports (P10 0.299), and a
+   low k is the UNCONSERVATIVE direction - slower plateau, longer predicted life. */
 function setLTGrade(base){   // LT.ukKmult is 1 unless the Miki composition mode is on
-  const m=(base==='weathering'&&isFinite(LT.ukKmult)&&LT.ukKmult>0)?LT.ukKmult:1;
-  LT.ukK     = (base==='weathering') ? LT.ukKws*m     : LT.ukKcarbon;
-  LT.ukKchar = (base==='weathering') ? LT.ukKwsChar*m : LT.ukKcarbon; }
+  LT.ukKclamp=null;
+  if(base!=='weathering'){ LT.ukK=LT.ukKcarbon; return; }
+  const m=(isFinite(LT.ukKmult)&&LT.ukKmult>0)?LT.ukKmult:1;
+  const raw=LT.ukKws*m, lo=LT.ukKfloor, hi=LT.ukKcarbon;
+  LT.ukK=clamp(raw,lo,hi);
+  if(Math.abs(LT.ukK-raw)>1e-9) LT.ukKclamp={raw:raw,lo:lo,hi:hi,at:(raw<lo?'floor':'ceiling')}; }
 function ltKnee(){return LT.basis==='iso9224'?LT.isoKnee:LT.ukKnee;}
 function ltRate(r,b){const K=ltKnee();
   return LT.basis==='iso9224' ? r*b*Math.pow(K,b-1) : LT.ukK*r;}
@@ -1313,6 +1321,9 @@ function predict(I){
   let unc = calState==='site'?1.25 : calState==='house'?1.45 : 1.8;
   if(dev.kCompOn && LT.ukKmiki) devActive.push('plateau ×'+fmt(LT.ukKmult,3)+' (Miki V '+fmt(LT.ukKmiki.vG,3)+')');
   else if(dev.kCompOn) devActive.push('plateau multiplier requested but V out of band');
+  if(LT.ukKclamp){ const C=LT.ukKclamp;
+    devActive.push('plateau k CLAMPED at the '+C.at+': '+fmt(C.raw,4)+' \u2192 '+fmt(LT.ukK,4));
+    warnings.push('The composition multiplier drove the plateau coefficient to '+fmt(C.raw,4)+', outside the range the UK exposure record supports ('+fmt(C.lo,3)+' to '+fmt(C.hi,2)+'). It has been clamped to '+fmt(LT.ukK,4)+'. A coefficient below the floor would lengthen the predicted life on no evidence.'); }
   if(dev.uncOn&&isFinite(dev.unc)&&dev.unc>=1) unc=dev.unc;   // (#3) overridable uncertainty band
 
   // ===== DEVELOPER OVERRIDES (developer build only) — manual steel params + corrosion factors =====
@@ -1954,7 +1965,7 @@ function render(R){
 
     `<div class="subh">Methodology &amp; assumptions</div>`+
     `<div class="note" style="font-size:11.5px;line-height:1.6">
-      <b>Method.</b> First-year corrosion rate &amp; corrosivity category from the <b>ISO 9223:2012</b> dose-response (Annex B) using mean temperature, relative humidity, SO₂ deposition P<sub>d</sub> and chloride deposition S<sub>d</sub>. Cumulative loss projected as <b>D(t)=r·t<sup>b</sup></b> (<b>ISO 9224:2012</b>), linear beyond a ${LT.basis==='iso9224'?'20-year knee at the power law\'s own tangent rate (ISO 9224 as written)':String(LT.ukKnee)+'-year knee at '+LT.ukK+'&middot;r<sub>corr</sub>, from UK field data (TRRL RR233; the standard\'s tangent construction under-predicts the long-term rate by about five times)'}. Weathering-steel patina from the <b>ASTM G101</b> resistance index (MTC composition), with <b>EN 10025-5 / ASTM A606</b> suitability rules; galvanising life per <b>EN ISO 14713-1</b>.<br>
+      <b>Method.</b> First-year corrosion rate &amp; corrosivity category from the <b>ISO 9223:2012</b> dose-response (Clause 8.2, Eq. 1) using mean temperature, relative humidity, SO₂ deposition P<sub>d</sub> and chloride deposition S<sub>d</sub>. Cumulative loss projected as <b>D(t)=r·t<sup>b</sup></b> (<b>ISO 9224:2012</b>), linear beyond a ${LT.basis==='iso9224'?'20-year knee at the power law\'s own tangent rate (ISO 9224 as written)':String(LT.ukKnee)+'-year knee at '+LT.ukK+'&middot;r<sub>corr</sub>, from UK field data (TRRL RR233; the standard\'s tangent construction under-predicts the long-term rate by about five times)'}. Weathering-steel patina from the <b>ASTM G101</b> resistance index (MTC composition), with <b>EN 10025-5 / ASTM A606</b> suitability rules; galvanising life per <b>EN ISO 14713-1</b>.<br>
       <b>Long-term exponent basis:</b> ${R.expBasisLabel}.<br>
       <b>Key assumptions (carry uncertainty beyond the ISO ±factor-2 scatter):</b> the weathering-steel time-exponent is set by an indicative relationship that responds to both site corrosivity and the ASTM G101 composition index (ISO 9224 publishes no weathering-steel exponent; these constants are reasoned to bracket measured field behaviour, not yet least-squares-fitted to a published dataset); chloride is estimated from straight-line distance-to-coast (× a sheltered-water factor), not measured; SO₂ deposition is derived from modelled air-quality concentration via an assumed deposition velocity (≈0.8 cm/s). Exposed-face count and exposure class are user judgements.<br>
       <b>Not modelled — assess separately:</b> underside / interstitial condensation; metal surface temperature vs air; pollutants other than SO₂ (NO<sub>x</sub>, ammonia, particulates); coatings/paint systems (use ISO 12944); manufacturing, storage and transit. <b>Localised attack — lap/crevice, cut-edge, bimetallic, pitting, de-icing salt, run-off staining — is flagged qualitatively only and is not added to the loss curve, yet it frequently governs real failures.</b><br>
