@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>COR-TEN Corrosion Predictor — DEVELOPER v3 — ISO 9223/9224/12944</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>/* bundled webfonts — offline */
 @font-face {
   font-family: 'Inter';
@@ -2678,26 +2676,13 @@ function offlineMap(){
   redraw();
   return true;
 }
-function initMap(){
-  try{
-    const mapOff=(why)=>{ const mi=$('mapInfo'), mp=$('map');
-      if(mp){ mp.style.height='auto'; mp.style.minHeight='0'; mp.style.padding='10px 12px';
-              mp.innerHTML='<div style="font-size:12px;color:var(--ink-2);line-height:1.5">\u{1F5FA} Map unavailable \u2014 '+why+'</div>'; }
-      if(mi) mi.innerHTML='<span style="color:var(--ink-2)">The map only picks a point. Type a postcode, a town or <i>lat,lon</i> above and everything else works unchanged \u2014 distance to the coast is computed offline and does not need the map.</span>'; };
-    if(!$('map')) return;
-    if(typeof L==='undefined'){ if(!offlineMap()) mapOff('the Leaflet library could not be loaded from cdnjs.cloudflare.com.'); return; }
-    const m=L.map('map',{zoomControl:true,attributionControl:true}).setView([54.5,-3.2],5);
-    const tl=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(m);
-    let _tileErr=false; tl.on('tileerror',()=>{ if(_tileErr)return; _tileErr=true;
-      try{m.remove();}catch(_){}
-      if(!offlineMap()) mapOff('tiles from tile.openstreetmap.org were blocked.'); });
-    const marker=L.marker([53.38,-1.47]).addTo(m);
-    m.on('click',e=>{ marker.setLatLng(e.latlng); $('loc').value=e.latlng.lat.toFixed(4)+','+e.latlng.lng.toFixed(4); fetchClimate(); });
-    // after any resolve, zoom in to ~11 so the pin's position relative to the coast is unambiguous (low-zoom clicks land km off)
-    window.onResolvedLatLon=(la,lo)=>{ try{ marker.setLatLng([la,lo]); if(m.getZoom()<11)m.setView([la,lo],11); else m.panTo([la,lo]); }catch(_){} };
-    setTimeout(()=>{try{m.invalidateSize();}catch(_){}},250);   // fix tile layout after the panel lays out
-  }catch(_){ /* map optional */ }
-}
+/* The map is drawn from UK_COAST and nothing else. It used to load Leaflet from a CDN and
+   tiles from tile.openstreetmap.org; OSM's tile policy answers unapproved use with a BLOCKED
+   TILE IMAGE at HTTP 200, so Leaflet reported success, no tileerror fired, and the blocked
+   graphic was painted into the map. There is no reliable way to detect that from the client,
+   so the dependency is gone: this file now loads no external script, stylesheet or image. */
+function initMap(){ if(!offlineMap()) mapOff('the embedded coastline could not be drawn.'); }
+
 populate(); applyGrade(); wire(); initMap();
 captureDevDefaults();
 // FULL RESET ON REFRESH (user request): remember nothing — wipe all saved state up front so every refresh opens at
