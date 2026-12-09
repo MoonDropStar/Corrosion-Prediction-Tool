@@ -1208,6 +1208,15 @@ function predict(I){
                         : patModel==='trrl'   ? bTRRL(idx, I.shelter==='sheltered', r, dev.trrl)                       // TRRL-fitted: RR233 2-regime (r ignored) or LR857-extended (b rises with r)
                         : patModel==='kihira' ? kihira(kihiraA!=null?kihiraA:r/1000, comp, dev.kihira).b                 // Kihira durable-state: b = B_SMA(A_SMA)·(B/B_SMA from composition); A_SMA source set below
                                               : bWeathering(idx,r, isoMode?ISO_BW:dev.bw);                             // default: bWeathering — rides with corrosivity (r) AND composition (idx)
+  /* The clamp pair in force for the patina exponent, per model. COR-CORR-002 11.5.4 requires the
+     prediction to be recomputed at these bounds whenever the 20-year knee is selected, because the
+     exponent governs there. Returns null where the model defines no fixed pair. */
+  const patinaBounds=()=>{
+    if(patModel==='legacy') return [+legacyPat.lo, +legacyPat.hi];
+    if(patModel==='trrl')   return ((dev.trrl&&dev.trrl.fit==='lr857')?[0.40,0.85]:[0.50,0.80]);
+    if(patModel==='kihira') return null;
+    const o=isoMode?ISO_BW:(dev.bw||{});
+    return [isFinite(o.fl)?+o.fl:0.43, isFinite(o.ceil)?+o.ceil:0.75]; };
   const failB=(idx)=>bFail(idx, isoMode?ISO_BF:(dev.bfOn?dev.bf:null));   // failed-patina exponent: ISO mode → 0.523; UK mode → near-linear ~0.95
   // (dev) optional smooth chloride taper: blend the exponent patina→failed across a band instead of a hard step at the gate
   const taperOn=!!dev.taperOn;
@@ -1396,6 +1405,24 @@ function predict(I){
 
   // thickness loss per exposed side over time, with a rate-scale k for the band
   const life=I.life, faces=I.faces, thk_um=I.thk*1000;
+  /* COR-CORR-002 11.5.4 - on the 20-year knee the exponent governs the whole projection, so the
+     exponent alone is not an adequate report. A SENSITIVITY BOUND, not a confidence interval:
+     b is computed from site rate and composition, it is not free within these bounds. */
+  if(LT.basis==='iso9224' && g.base!=='galv' && g.base!=='aluminium' && isFinite(b)){
+    const pb=patinaBounds();
+    if(pb){ const lo=Math.min(pb[0],pb[1]), hi=Math.max(pb[0],pb[1]);
+      const Llo=lossAt(r1,lo,life)*faces, Lhi=lossAt(r1,hi,life)*faces;
+      const a=Math.min(Llo,Lhi), z=Math.max(Llo,Lhi);
+      notes.push({t:'Exponent sensitivity on the 20-year knee: b = '+fmt(b,3)+', within the clamp pair '
+        +fmt(lo,2)+' to '+fmt(hi,2)+' in force for this model. Recomputed at those bounds the loss at '
+        +life+' yr spans '+fmt(a/1000,3)+' to '+fmt(z/1000,3)+' mm, a factor of '+fmt(z/Math.max(a,1e-9),2)
+        +'. This is a sensitivity bound on how much the exponent matters here, NOT an uncertainty on this '
+        +'result: b is computed from the site rate and the composition, not free within the pair. On the '
+        +'5-year knee the same span is a fraction of a per cent.',c:'warn'});
+    } else notes.push({t:'Exponent sensitivity on the 20-year knee: b = '+fmt(b,3)+'. The selected patina '
+        +'model defines no fixed clamp pair, so no span is reported. The exponent governs the projection '
+        +'on this knee (COR-CORR-002 11.5).',c:'warn'});
+  }
   const rZinc0=(g.base==='galv')?r1:null; let zincLife=null;
   const lossSideAt=(t,k)=>{
     if(g.base!=='galv') return lossAt(r1*k,b,Math.max(0,t-kihiraXT));   // kihiraXT = Kihira surface-treatment onset delay (0 otherwise)
