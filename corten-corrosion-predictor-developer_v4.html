@@ -1081,6 +1081,19 @@ function bTRRL(index,sheltered,rate,o){o=o||{};
    B/B_SMA from Miki et al.'s empirical V-index (Eqs 2–4). Calibrated to Japanese under-girder (sheltered) exposure → runs
    conservative vs the boldly-exposed ISO/TRRL bases. Verified: V=1.538 → A/A_SMA 0.580, B/B_SMA 0.847 (paper's worked point). */
 const KIHIRA_DEF={C:0.12,Mn:0.80,S:0.015};   // cert-typical fill for elements absent from the MTC panel (Mo, Ti = 0 for COR-TEN)
+/* COR-CORR-002 6.6.2 - the source states the composition interval over which the index is defined
+   (Kihira et al. 2005, JSCE No. 780/I-70, Eq. 11). Outside it the index is undefined, so report it
+   rather than extrapolate silently. The carbon upper bound is flagged in the translation as read
+   from small print; it is far above any structural steel either way. */
+const MIKI_RANGE={C:[0,1.5],Si:[0.1,5],Mn:[0.1,10],P:[0,0.15],S:[0,0.03],
+                  Cu:[0,1.1],Ni:[0,5],Mo:[0,0.6],Ti:[0,0.12]};
+function mikiRangeCheck(comp,k){
+  const v=Object.assign({}, k||{}, comp||{}), out=[];
+  for(const el in MIKI_RANGE){ const x=+v[el];
+    if(!isFinite(x)) continue;
+    const b=MIKI_RANGE[el];
+    if(x<b[0]||x>=b[1]) out.push(el+' '+fmt(x,3)+'% (defined '+b[0]+' to '+b[1]+'%)'); }
+  return out; }
 function mikiV(comp,k){k=k||{};   // Miki et al. Eq 2 — comp in mass %; validity 0.9 ≤ V ≤ 2.5
   const C=isFinite(+k.C)?+k.C:KIHIRA_DEF.C, Mn=isFinite(+k.Mn)?+k.Mn:KIHIRA_DEF.Mn, S=isFinite(+k.S)?+k.S:KIHIRA_DEF.S;
   const Si=+comp.Si||0, P=+comp.P||0, Cu=+comp.Cu||0, Ni=+comp.Ni||0, Mo=+comp.Mo||0, Ti=+comp.Ti||0;   // note: Miki's V has no Cr term
@@ -1192,6 +1205,9 @@ function predict(I){
      the plateau stays the measured TRRL value for the grade class, unchanged. */
   LT.ukKmult=1; LT.ukKmiki=null; LT.ukKmode='measured';
   if(dev.kCompOn && g.base==='weathering'){
+    const rng=mikiRangeCheck(g.comp, dev.kihira);
+    if(rng.length) warnings.push('Composition outside the interval over which the alloy index is defined: '
+      +rng.join('; ')+'. The index is extrapolated (COR-CORR-002 6.6.2).');
     const km=kMiki(g.comp, dev.kihira);
     if(km.inBand){ LT.ukKmult=km.mult; LT.ukKmiki=km; LT.ukKmode='miki'; }
   }
