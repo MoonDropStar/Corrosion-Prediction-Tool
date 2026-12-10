@@ -1765,14 +1765,14 @@ let _sdOpen=8;   // open-coast chloride basis (pre sheltered factor) — toggles
 function coastalNow(){return _sdOpen>15;}   // >15 mg/m²·d ⇒ above the inland background ⇒ a coastal water body is relevant
 function syncCoastCtl(){const cx=$('coastExp');const coastal=coastalNow();if(!coastal)_coastFactor=1;if(cx){cx.disabled=!coastal;cx.title=coastal?'About the body of water, not the building. Enclosed/protected water (firth, estuary, sea loch, harbour) carries much less airborne salt than open sea/surf (≈ ×0.4).':'Not applicable — this site is inland (chloride at the background level), so the coastal-water type has no effect on the result.';}}
 function applyCoast(){const f=coastalNow()?coastFactor():1;_coastFactor=f;$('sd').value=Math.max(3,Math.round(_sdOpen*f));$('saltSel').value=sdCategory(+$('sd').value);syncCoastCtl();}
-/* SO₂ from Open-Meteo Air Quality (CAMS, no key): annual-mean concentration µg/m³ → deposition Pd via Vd≈0.8 cm/s (ISO 9225 indicative) */
-/* ug/m3 -> mg/m2.day by an assumed dry-deposition velocity of 8 mm/s (0.008 m/s x 86400 s/d / 1000),
-   floored at 0.3. NOTE this is NOT the conversion ISO 9223 gives. The standard's table footnote to
-   Table 3 states Pd = 0.8 x Pc, which for 0.9 ug/m3 returns 0.72 against this function's 0.62, a
-   difference of about 14 %. The deposition-velocity route is retained as the author's choice, but it
-   is a departure from the standard the rest of this path follows and 8.1 requires it to be reported.
-   The 0.3 floor sits below the standard's own lower bound of 0.7, so a floored value is always an
-   extrapolation of the dose-response function; the envelope check above now says so. */
+/* SO₂ from Open-Meteo Air Quality (CAMS, no key): annual-mean concentration µg/m³ → deposition Pd by the ISO 9223 Table 3 footnote, Pd = 0.8·Pc */
+/* ug/m3 -> mg/m2.day by the ISO 9223:2012 Table 3 footnote, Pd = 0.8 x Pc. That equivalence is
+   itself a dry-deposition velocity of 9.26 mm/s. To Rev. N this function used 8 mm/s with a floor
+   of 0.3; both are gone. The velocity was unsourced and 16 % low, and gave a Pd that Table 3's own
+   0.7-150.4 interval could not test, since that interval is stated on the standard's convention.
+   No floor: the old 0.3 sat below the interval's lower bound, so a floored value was an
+   extrapolation presented as a valid one. A value under 0.7 is now reported as extrapolated by
+   the envelope check above, and 8.1 still reports which conversion produced the input. */
 function so2ToPd(C){return 0.8*C;}   // µg/m³ → mg/m²·day. ISO 9223:2012 Table 3 footnote,
 // Pd = 0.8·Pc. This is itself a dry-deposition velocity of 9.26 mm/s; the 8 mm/s used to Rev. N was the
 // same model on an unsourced velocity, and gave a Pd that Table 3's own 0.7–150.4 interval could not test.
@@ -2093,7 +2093,7 @@ function render(R){
     `<div class="note" style="font-size:11.5px;line-height:1.6">
       <b>Method.</b> First-year corrosion rate &amp; corrosivity category from the <b>ISO 9223:2012</b> dose-response (Clause 8.2, Eq. 1) using mean temperature, relative humidity, SO₂ deposition P<sub>d</sub> and chloride deposition S<sub>d</sub>. Cumulative loss projected as <b>D(t)=r·t<sup>b</sup></b> (<b>ISO 9224:2012</b>), linear beyond a ${LT.basis==='iso9224'?'20-year knee at the power law\'s own tangent rate (ISO 9224 as written)':String(LT.ukKnee)+'-year knee at '+LT.ukK+'&middot;r<sub>corr</sub>, from UK field data (TRRL RR233; the standard\'s tangent construction under-predicts the long-term rate by about five times)'}. Weathering-steel patina from the <b>ASTM G101</b> resistance index (MTC composition), with <b>EN 10025-5 / ASTM A606</b> suitability rules; galvanising life per <b>EN ISO 14713-1</b>.<br>
       <b>Long-term exponent basis:</b> ${R.expBasisLabel}.<br>
-      <b>Key assumptions (carry uncertainty beyond the ISO ±factor-2 scatter):</b> the weathering-steel time-exponent is set by an indicative relationship that responds to both site corrosivity and the ASTM G101 composition index (ISO 9224 publishes no weathering-steel exponent; these constants are reasoned to bracket measured field behaviour, not yet least-squares-fitted to a published dataset); chloride is estimated from straight-line distance-to-coast (× a sheltered-water factor), not measured; SO₂ deposition is derived from modelled air-quality concentration via an assumed deposition velocity (≈0.8 cm/s). Exposed-face count and exposure class are user judgements.<br>
+      <b>Key assumptions (carry uncertainty beyond the ISO ±factor-2 scatter):</b> the weathering-steel time-exponent is set by an indicative relationship that responds to both site corrosivity and the ASTM G101 composition index (ISO 9224 publishes no weathering-steel exponent; these constants are reasoned to bracket measured field behaviour, not yet least-squares-fitted to a published dataset); chloride is estimated from straight-line distance-to-coast (× a sheltered-water factor), not measured; SO₂ deposition is derived from modelled air-quality concentration by the ISO 9223 Table 3 equivalence P<sub>d</sub> = 0.8·P<sub>c</sub>; across much of the UK the result falls below the lower bound of that standard's own derivation interval, so the first-year rate is an extrapolation at the low-SO₂ end. Exposed-face count and exposure class are user judgements.<br>
       <b>Not modelled — assess separately:</b> underside / interstitial condensation; metal surface temperature vs air; pollutants other than SO₂ (NO<sub>x</sub>, ammonia, particulates); coatings/paint systems (use ISO 12944); manufacturing, storage and transit. <b>Localised attack — lap/crevice, cut-edge, bimetallic, pitting, de-icing salt, run-off staining — is flagged qualitatively only and is not added to the loss curve, yet it frequently governs real failures.</b><br>
       <b>Uncertainty.</b> Results carry a <b>P10–P90 band</b> (×/÷ ${fmt(R.unc,2)}${R.calibrated?', narrowed by site calibration':''}); the headline reads on the <b>${R.head.basis==='p90'?'conservative P90 design':'central P50 best-estimate'}</b> basis. Corroborated by an independent ISO 9223 TOW-class category and the ISO 9224 category band.
     </div>`+
