@@ -1061,6 +1061,10 @@ function bFail(index,o){o=o||{};
    Si 0.28, P 0.025 wt-%) → ASTM G101 index 6.39. The exposure exponents 0.577/0.711 are anchored on THIS material,
    so under the TRRL model the tool auto-matches COR-TEN B to it (applyGrade) → composition nudge 0 for the tested grade. */
 const TRRL_COMP={Cu:0.31,Cr:0.57,Ni:0,P:0.025,Si:0.28};
+/* LR857 Table 1 also publishes the anchor's C 0.17, Mn 1.28, S 0.021. mikiV takes those three
+   from KIHIRA_DEF, not from comp, so the anchor is formed on the shared fill. Substituting the
+   published values moves the multiplier from 0.8935 to 0.8994 and k from 0.3663 to 0.3687, +0.66%,
+   clearing the 0.299 floor either way. Checked, not overlooked: the fill stands. */
 const TRRL_ANCHOR=6.39;   // ASTM G101 index of the TESTED COR-TEN B specimen (LR857 Table 1) — the grade all TRRL data is for
 function bTRRL(index,sheltered,rate,o){o=o||{};
   const cS=isFinite(o.cS)?+o.cS:0.008, comp=cS*(index-TRRL_ANCHOR);
