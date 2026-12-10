@@ -1160,7 +1160,17 @@ function kihiraZ(I,dev){
   const Tk=(+I.T||10)+273.15;
   const a=1e6, d=0.05, Ea=50000, R=8.314;
   const Z=a*TOWh*Math.exp(-j*W)*((C+d*S)/(1+e*C*S))*Math.exp(-Ea/(R*Tk));
-  return {Z, ASMA:clamp(0.10517*Z+0.008672,0.002,5), W, j, e};}
+  /* Corrosion Science 47 (2005) 2377-2390 publishes TWO Z -> A_SMA relations, both fitted
+     to the 41-bridge project, whose coupons sat UNDER GIRDERS (SS6, "for sheltered exposure
+     systems"). Eq (6) is the horizontal set-up, the Japanese reference standard; Eq (7) is
+     the vertical set-up. Cladding is vertical, and every TRRL series this tool is calibrated
+     on is a vertical exposure (LR857 SS2.2.2, RR233 SS2.1.1), so "vert" is the default here.
+     Eq (7) is monotonic over Z >= 0 (its derivative has no real root) and returns 0.0029 mm
+     at Z = 0. At the Paisley operating point Z = 0.694 the two differ by 63 %. */
+  const geo=(dev&&dev.kihiraGeom)||'vert';
+  const ASMA = geo==='horiz' ? 0.10517*Z+0.008672                                  // Eq (6)
+             : 0.051121*Z*Z*Z - 0.13448*Z*Z + 0.13683*Z + 0.0029258;               // Eq (7)
+  return {Z, ASMA:clamp(ASMA,0.002,5), W, j, e, geom:geo};}
 
 /* DEV build: ISO 9223 steel dose-response with overridable coefficients (defaults = canonical 9223 values) */
 function rSteelDRF(T,RH,Pd,Sd,C){C=C||{};
