@@ -769,7 +769,7 @@
           <option value="z">Kihira Z-index — Eqs (4)–(6) (paper's own route · j,e estimated)</option>
         </select></div>
       <div id="devKihZFields" style="display:none">
-        <div class="hint">Kihira Eq (4) regional-corrosiveness index <b>Z = a·TOW·exp(−j·W)·(C+d·S)/(1+e·C·S)·exp(−E<sub>a</sub>/RT)</b> → Eq (5) <b>A<sub>SMA</sub> = 0.10517·Z + 0.008672 mm</b> (horizontal set-up). Reads the fetched TOW, temperature, chloride S<sub>d</sub>→C and SO₂ P<sub>d</sub>→S (converted to mg/dm²·d). <b>a=10⁶, d=0.05, E<sub>a</sub>=50 kJ/mol are the paper's published constants; j (wind) and e (salt·SO₂ inhibition) are NOT published by Kihira</b> — the defaults below are reasoned estimates, Node-tuned to reproduce the paper's own Chiba worked example (A<sub>SMA</sub>≈0.049 mm → &gt;1 mm/100 yr). Experimental — calibrate to your data. Wind is used by this route only.</div>
+        <div class="hint">Kihira Eq (4) regional-corrosiveness index <b>Z = a·TOW·exp(−j·W)·(C+d·S)/(1+e·C·S)·exp(−E<sub>a</sub>/RT)</b> → Eq (5) <b>A<sub>SMA</sub></b> from Eq (7), the <b>vertical</b> set-up (Eq (6), horizontal, is selectable; the two differ by about 60 %, and cladding is vertical). Reads the fetched TOW, temperature, chloride S<sub>d</sub>→C and SO₂ P<sub>d</sub>→S (converted to mg/dm²·d). <b>a=10⁶, d=0.05, E<sub>a</sub>=50 kJ/mol are the paper's published constants; j (wind) and e (salt·SO₂ inhibition) are NOT published by Kihira</b> — the defaults below are reasoned estimates, Node-tuned to reproduce the paper's own Chiba worked example (A<sub>SMA</sub>≈0.049 mm → &gt;1 mm/100 yr). Experimental — calibrate to your data. Wind is used by this route only.</div>
         <div class="row3">
           <div class="field"><label>Wind W (m/s)</label><input id="devKihW" type="number" value="4.0" min="0" step="0.5"></div>
           <div class="field"><label>j (wind coeff)</label><input id="devKihJ" type="number" value="0.09" min="0" step="0.01"></div>
@@ -1288,7 +1288,7 @@ function predict(I){
   if(T<-17||T>28.7) warnings.push('Mean temperature '+fmt(T,1)+'°C is outside the ISO 9223 dose-response validity range (−17…28.7°C) — result extrapolated.');
   if(RH<34||RH>93) warnings.push('Mean RH '+fmt(RH,0)+'% is outside the ISO 9223 range (34…93%) — result extrapolated.');
   /* Table 3 of ISO 9223 bounds Pd and Sd BELOW as well as above (0,7 and 0,4). Clean UK inland
-     sites routinely fall under the Pd bound - so2ToPd floors at 0.3 - so the lower bounds are
+     sites routinely fall under the Pd bound on either conversion, and so2ToPd no longer floors, so the lower bounds are
      checked too. To Rev. L only the upper bounds were, and a live run at a Scottish postcode
      returned Pd 0.6 with no warning. */
   if(Pd>150.4) warnings.push('SO₂ deposition '+fmt(Pd,1)+' mg/m²·d is above the ISO 9223 derivation range (0.7…150.4) — result extrapolated.');
@@ -1773,7 +1773,10 @@ function applyCoast(){const f=coastalNow()?coastFactor():1;_coastFactor=f;$('sd'
    is a departure from the standard the rest of this path follows and 8.1 requires it to be reported.
    The 0.3 floor sits below the standard's own lower bound of 0.7, so a floored value is always an
    extrapolation of the dose-response function; the envelope check above now says so. */
-function so2ToPd(C){return Math.max(0.3, C*0.008*86400/1000);}   // µg/m³ → mg/m²·day
+function so2ToPd(C){return 0.8*C;}   // µg/m³ → mg/m²·day. ISO 9223:2012 Table 3 footnote,
+// Pd = 0.8·Pc. This is itself a dry-deposition velocity of 9.26 mm/s; the 8 mm/s used to Rev. N was the
+// same model on an unsourced velocity, and gave a Pd that Table 3's own 0.7–150.4 interval could not test.
+// No floor: a value below 0.7 is a real extrapolation and is reported as one, not raised to look valid.
 function pollCategory(pd){return pd<7?'rural':pd<25?'urban':pd<65?'industrial':'heavy';}
 async function fetchSO2(lat,lon){
   const base='https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+lat+'&longitude='+lon+'&hourly=sulphur_dioxide&timezone=auto';
@@ -2006,7 +2009,7 @@ function render(R){
     const perf = isFinite(R.head.perforate) ? fmt(R.head.perforate,0)+' yr' : '>500 yr';
     const share = t => isFinite(t) && t>0 ? fmt(100*Math.max(0,t-OBS_YR)/t,0)+' %' : 'n/a';
     const transferred = (R.index!=null && Math.abs(R.index-TRRL_ANCHOR)>0.05);
-    const so2 = 'deposition velocity 8 mm/s (not the ISO 9223 equivalence Pd = 0.8\u00b7Pc, which differs by about 14 %)';
+    const so2 = 'ISO 9223 Table 3 equivalence Pd = 0.8\u00b7Pc (a dry-deposition velocity of 9.26 mm/s), unfloored';
     const row = (a,c) => '<tr><td>'+a+'</td><td>'+c+'</td></tr>';
     return '<div class="subh">COR-CORR-002 Clause 8 report</div>'
       + '<table><thead><tr><th style="width:34%">Required</th><th>Reported</th></tr></thead><tbody>'
