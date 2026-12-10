@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>COR-TEN Corrosion Predictor — DEVELOPER v3 — ISO 9223/9224/12944</title>
+<title>COR-TEN Corrosion Predictor — DEVELOPER v4 — ISO 9223/9224/12944</title>
 <style>/* bundled webfonts — offline */
 @font-face {
   font-family: 'Inter';
@@ -490,7 +490,7 @@
     <h1><b>COR-TEN</b> Corrosion &amp; Durability Predictor</h1>
     <div class="sub">ISO 9223 / 9224 · ASTM G101 · A242 / A588 / A606 · EN 10025-5 · atmospheric steel-loss from MTC + live climate</div>
   </div>
-  <span class="badge-dev">DEVELOPER&nbsp;v3</span>
+  <span class="badge-dev">DEVELOPER&nbsp;v4</span>
   <div class="hd-spacer"></div>
   <button class="theme-btn" id="themeBtn" title="Toggle light / dark">☾ Dark</button>
 </header>
@@ -1831,7 +1831,7 @@ function readInputs(){
 }
 function compute(){ try{ const I=readInputs(); LAST_INPUT=I; render(predict(I)); saveMain(); }catch(e){ $('out').innerHTML='<div class="empty"><div class="big">Could not compute</div>'+e.message+'</div>'; } }
 
-/* DEV v3: ISO 9223 per-metal corrosivity at the site + ISO 9223 reference tables (categories, TOW, SO₂, salinity) */
+/* DEV v4: ISO 9223 per-metal corrosivity at the site + ISO 9223 reference tables (categories, TOW, SO₂, salinity) */
 function iso9223Panel(R){
   const c=R.climate, metals=perMetalSite(c.T,c.RH,c.Pd,c.Sd);
   const badge=cat=>`<span style="display:inline-block;min-width:30px;text-align:center;padding:1px 6px;border-radius:5px;font-weight:700;font-family:var(--mono);background:var(--oxide-tint);border:1px solid var(--oxide);color:var(--oxide-bright)">${cat}</span>`;
@@ -2633,7 +2633,10 @@ function wire(){
   $('sd').addEventListener('input',()=>{ _sdOpen=Math.max(3,(+$('sd').value||0)/(_coastFactor||1)); $('saltSel').value=sdCategory(+$('sd').value); syncCoastCtl(); });
   _sdOpen=Math.max(3,(+$('sd').value||8)); syncCoastCtl();   // init: inland default ⇒ coastal-water-type disabled
 }
-/* DEV v3: interactive Leaflet map — click to drop a pin and fetch that point's climate. Degrades gracefully if Leaflet/tiles are offline. */
+/* DEV v4: interactive map — click to drop a pin and fetch that point's climate. Leaflet and OSM
+   tiles were removed at Rev. N: OSM returns a blocked-tile image at HTTP 200, so no tileerror ever
+   fires and no fallback can be triggered. The coastline is now drawn on a canvas from the embedded
+   UK_COAST path, so the map needs no network at all. */
 
 /* ---- Offline coastline map -------------------------------------------------
    Drawn from UK_COAST, the same polyline the offline coast-distance uses, so it
@@ -2664,13 +2667,14 @@ function offlineMap(){
   let pin=null, drag=null, W=0, H=0;
   const fit=()=>{const r=cv.getBoundingClientRect(), d=window.devicePixelRatio||1;
     W=Math.max(1,Math.round(r.width)); H=Math.max(1,Math.round(r.height));
-    cv.width=W*d; cv.height=H*d; cv.getContext('2d').setTransform(d,0,0,d,0,0);};
+    cv.width=W*d; cv.height=H*d; const _c=cv.getContext('2d'); if(!_c) return false;
+    _c.setTransform(d,0,0,d,0,0); return true;};
   const k=()=>Math.cos(st.cy*Math.PI/180);
   const toXY=(lon,lat)=>[W/2+(lon-st.cx)*st.scale*k(), H/2-(lat-st.cy)*st.scale];
   const toLL=(x,y)=>[st.cy-(y-H/2)/st.scale, st.cx+(x-W/2)/(st.scale*k())];
 
   function draw(){
-    const g=cv.getContext('2d');
+    const g=cv.getContext('2d'); if(!g) return;
     g.fillStyle='#0e141b'; g.fillRect(0,0,W,H);
     const bb=coastBBoxes();
     const [latT,lonL]=toLL(0,0), [latB,lonR]=toLL(W,H);
@@ -2688,7 +2692,9 @@ function offlineMap(){
       g.beginPath(); g.moveTo(p[0]-9,p[1]); g.lineTo(p[0]+9,p[1]);
       g.moveTo(p[0],p[1]-9); g.lineTo(p[0],p[1]+9); g.stroke();}
   }
-  const redraw=()=>{fit();draw();};
+  /* if the browser gives no 2D context the map simply does not draw; it must not throw,
+     because this runs during page init and an exception here would stop everything after it. */
+  const redraw=()=>{ if(fit()) draw(); };
   cv.addEventListener('wheel',e=>{e.preventDefault();
     const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
     const before=toLL(mx,my);
