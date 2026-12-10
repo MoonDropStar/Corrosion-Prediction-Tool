@@ -689,7 +689,7 @@
     <div class="field"><label><input type="checkbox" id="devUncOn" style="margin-right:5px;vertical-align:-1px">Uncertainty band ×unc <span style="color:var(--steel-400)">· P10–P90 spread &amp; the P90 design headline</span></label><input id="devUnc" type="number" value="1.8" min="1" step="0.05"></div>
     <div class="field"><label><input type="checkbox" id="devSdGateOn" style="margin-right:5px;vertical-align:-1px">Weathering patina chloride limit S<sub>d</sub> (mg/m²·day) <span style="color:var(--steel-400)">· default 60</span></label><input id="devSdGate" type="number" value="60" min="0" step="5"></div>
     <div class="field"><label><input type="checkbox" id="devKCompOn" style="margin-right:5px;vertical-align:-1px">Composition multiplier on the UK plateau rate <span style="color:var(--steel-400)">· Miki V-index, as a ratio against the TRRL-exposed COR-TEN B</span></label></div>
-    <div class="hint"><b>Plateau composition multiplier (Kihira hybrid).</b> The UK plateau <i>k</i> = 0.41 is a <b>measurement</b>, made on the COR-TEN B that TRRL exposed (LR857 Table 1: Cu 0.31, Ni nil, Cr 0.57, Si 0.28, P 0.025 → G101 6.39). Kihira's alloy conversion <b>A/A<sub>SMA</sub></b> (Miki Eq 3) multiplies A in Y = A·t<sup>B</sup>, so within that model it scales the whole curve, long term included — which is what a plateau multiplier has to do. Applied here as a <b>ratio against the TRRL anchor</b>, so the absolute A<sub>SMA</sub> calibration cancels and the anchor material returns 1.00 by construction (checked: the A588 Table 2 analysis returns 1.010). <b>Magnitude channel only</b> — <i>k</i> must be a constant, the tool's own <i>b</i> route already carries a composition nudge so importing Miki's B/B<sub>SMA</sub> would double-count, and this is the conservative of the two channels (<i>k</i>(COR-TEN A) 0.365 against 0.322 for the full rate ratio at 120 yr). <b>Validity:</b> Miki's V is defined for 0.9–2.5; both COR-TEN grades and the anchor sit at V = 0.97–1.05, the bottom of that band where Eq 3’s quartic is least constrained — the multiplier is suppressed to 1.00 outside it. <b>Unresolved:</b> this route and a two-point G101 extrapolation both give <i>k</i>(COR-TEN A) ≈ 0.35–0.37, while Morcillo’s measured A588-vs-A242 margin of 50–100% implies 0.21–0.29. The exposure programme is what settles it.</div>
+    <div class="hint"><b>Plateau composition multiplier (Kihira hybrid).</b> The UK plateau <i>k</i> = 0.41 is a <b>measurement</b>, made on the COR-TEN B that TRRL exposed (ten bridge-fascia positions, three under-deck sheltered and one free-standing rack — predominantly on structure, not on racks; COR-CORR-002 Table 2 and A4.3.5.2) (LR857 Table 1: Cu 0.31, Ni nil, Cr 0.57, Si 0.28, P 0.025 → G101 6.39). Kihira's alloy conversion <b>A/A<sub>SMA</sub></b> (Eq (13)) multiplies A in Y = A·t<sup>B</sup>, so within that model it scales the whole curve, long term included — which is what a plateau multiplier has to do. Applied here as a <b>ratio against the TRRL anchor</b>, so the absolute A<sub>SMA</sub> calibration cancels and the anchor material returns 1.00 by construction (checked: the A588 Table 2 analysis returns 1.010). <b>Magnitude channel only</b> — <i>k</i> must be a constant, the tool's own <i>b</i> route already carries a composition nudge so importing Miki's B/B<sub>SMA</sub> would double-count, and this is the conservative of the two channels (<i>k</i>(COR-TEN A) 0.365 against 0.322 for the full rate ratio at 120 yr). <b>Validity:</b> Miki's V is defined for 0.9–2.5; both COR-TEN grades and the anchor sit at V = 0.97–1.05, the bottom of that band where Eq (13)’s quartic is least constrained — the multiplier is suppressed to 1.00 outside it. <b>Unresolved:</b> this route and a two-point G101 extrapolation both give <i>k</i>(COR-TEN A) ≈ 0.35–0.37, while Morcillo’s measured A588-vs-A242 margin of 50–100% implies 0.21–0.29. The exposure programme is what settles it.</div>
     <div class="field"><label>Patina exponent model <span style="color:var(--steel-400)">· which formula sets the long-term time-exponent b</span></label>
       <select id="devPatModel">
         <option value="bw">Corrosivity + composition — bWeathering (default)</option>
@@ -757,7 +757,7 @@
       </div>
     </div>
     <div id="devKihiraFields" style="display:none">
-      <div class="hint"><b>Kihira durable-state model</b> — H. Kihira et al., <i>Corrosion Science</i> 47 (2005) 2377–2390; Nippon Steel Tech. Report 87 (2003). The method behind the Japanese Specification for Highway Bridges (semi-eternal service life). Penetration <b>Y = A·t<sup>B</sup></b> (constant B). A_SMA = first-year loss of JIS-SMA weathering steel = the environment's "partial severity" — here taken as the tool's ISO 9223 carbon first-year rate (SMA yr-1 ≈ plain-carbon yr-1). <b>B_SMA(A_SMA)</b> from the paper's Appendix A band (V-shaped, min ≈0.5 at A≈0.03 mm). The alloy conversion <b>A/A_SMA</b> (Eq 3) and <b>B/B_SMA</b> (Eq 4) come from Miki et al.'s empirical V-index (Eq 2) — so BOTH the first-year rate and the exponent respond to composition (Cu/Ni/P/Si + C/Mn/S; <b>no Cr term</b> in Miki's V). Calibrated to Japanese <b>under-girder (sheltered)</b> exposure → conservative vs the boldly-exposed ISO/TRRL bases; the tool's sheltered uplift is therefore suppressed for this model. Verified against the paper's worked point (V=1.538 → A/A_SMA 0.580, B/B_SMA 0.847). The three fields below fill the cert elements absent from the MTC panel (Mo, Ti taken as 0 for COR-TEN); leave at defaults for a typical weathering-steel cast.</div>
+      <div class="hint"><b>Kihira durable-state model</b> — H. Kihira et al., <i>Corrosion Science</i> 47 (2005) 2377–2390 (doi:10.1016/j.corsci.2004.10.013); equations here are numbered from the companion paper, Kihira et al., <i>J. JSCE</i> No. 780/I-70, pp. 71–86 (2005), which is the text read and verified for this tool. The method behind the Japanese Specification for Highway Bridges (semi-eternal service life). Penetration <b>Y = A·t<sup>B</sup></b> (constant B). A_SMA = first-year loss of JIS-SMA weathering steel = the environment's "partial severity" — here taken as the tool's ISO 9223 carbon first-year rate (SMA yr-1 ≈ plain-carbon yr-1). <b>B_SMA(A_SMA)</b> from the Eq (2)–(3) band (V-shaped, min ≈0.5 at A≈0.03 mm). The alloy conversion <b>A/A_SMA</b> (Eq (13)) and <b>B/B_SMA</b> (Eq (14)) come from Miki et al.'s empirical V-index (Eq (11)) — so BOTH the first-year rate and the exponent respond to composition (Cu/Ni/P/Si + C/Mn/S; <b>no Cr term</b> in Miki's V). Calibrated to Japanese <b>under-girder (sheltered)</b> exposure → conservative vs the boldly-exposed ISO/TRRL bases; the tool's sheltered uplift is therefore suppressed for this model. Verified against the paper's worked point (V=1.538 → A/A_SMA 0.580, B/B_SMA 0.847). The three fields below fill the cert elements absent from the MTC panel (Mo, Ti taken as 0 for COR-TEN); leave at defaults for a typical weathering-steel cast.</div>
       <div class="row3">
         <div class="field"><label>[C] carbon %</label><input id="devKihC" type="number" value="0.12" min="0" step="0.01"></div>
         <div class="field"><label>[Mn] manganese %</label><input id="devKihMn" type="number" value="0.80" min="0" step="0.05"></div>
@@ -769,7 +769,7 @@
           <option value="z">Kihira Z-index — Eqs 5–7 (paper's own route · j,e estimated)</option>
         </select></div>
       <div id="devKihZFields" style="display:none">
-        <div class="hint">Kihira Eq 5 regional-corrosiveness index <b>Z = a·TOW·exp(−j·W)·(C+d·S)/(1+e·C·S)·exp(−E<sub>a</sub>/RT)</b> → Eq 6 <b>A<sub>SMA</sub> = 0.10517·Z + 0.008672 mm</b> (horizontal set-up). Reads the fetched TOW, temperature, chloride S<sub>d</sub>→C and SO₂ P<sub>d</sub>→S (converted to mg/dm²·d). <b>a=10⁶, d=0.05, E<sub>a</sub>=50 kJ/mol are the paper's published constants; j (wind) and e (salt·SO₂ inhibition) are NOT published by Kihira</b> — the defaults below are reasoned estimates, Node-tuned to reproduce the paper's own Chiba worked example (A<sub>SMA</sub>≈0.049 mm → &gt;1 mm/100 yr). Experimental — calibrate to your data. Wind is used by this route only.</div>
+        <div class="hint">Kihira Eq (4) regional-corrosiveness index <b>Z = a·TOW·exp(−j·W)·(C+d·S)/(1+e·C·S)·exp(−E<sub>a</sub>/RT)</b> → Eq (5) <b>A<sub>SMA</sub> = 0.10517·Z + 0.008672 mm</b> (horizontal set-up). Reads the fetched TOW, temperature, chloride S<sub>d</sub>→C and SO₂ P<sub>d</sub>→S (converted to mg/dm²·d). <b>a=10⁶, d=0.05, E<sub>a</sub>=50 kJ/mol are the paper's published constants; j (wind) and e (salt·SO₂ inhibition) are NOT published by Kihira</b> — the defaults below are reasoned estimates, Node-tuned to reproduce the paper's own Chiba worked example (A<sub>SMA</sub>≈0.049 mm → &gt;1 mm/100 yr). Experimental — calibrate to your data. Wind is used by this route only.</div>
         <div class="row3">
           <div class="field"><label>Wind W (m/s)</label><input id="devKihW" type="number" value="4.0" min="0" step="0.5"></div>
           <div class="field"><label>j (wind coeff)</label><input id="devKihJ" type="number" value="0.09" min="0" step="0.01"></div>
@@ -1094,7 +1094,8 @@ function mikiRangeCheck(comp,k){
     const b=MIKI_RANGE[el];
     if(x<b[0]||x>=b[1]) out.push(el+' '+fmt(x,3)+'% (defined '+b[0]+' to '+b[1]+'%)'); }
   return out; }
-function mikiV(comp,k){k=k||{};   // Miki et al. Eq 2 — comp in mass %; validity 0.9 ≤ V ≤ 2.5
+function mikiV(comp,k){k=k||{};   // weathering alloy index V. Kihira 2005 JSCE 780/I-70 Eq (11), after Miki 2003 JSCE 738/I-64.
+                                 // comp in mass %; validity 0.9 ≤ V ≤ 2.5
   const C=isFinite(+k.C)?+k.C:KIHIRA_DEF.C, Mn=isFinite(+k.Mn)?+k.Mn:KIHIRA_DEF.Mn, S=isFinite(+k.S)?+k.S:KIHIRA_DEF.S;
   const Si=+comp.Si||0, P=+comp.P||0, Cu=+comp.Cu||0, Ni=+comp.Ni||0, Mo=+comp.Mo||0, Ti=+comp.Ti||0;   // note: Miki's V has no Cr term
   const den=(1.0-0.16*C)*(1.05-0.05*Si)*(1.04-0.016*Mn)*(1.0-0.5*P)*(1.0+1.9*S)*(1.0-0.10*Cu)*(1.0-0.12*Ni)*(1.0-0.3*Mo)*(1.0-1.7*Ti);
@@ -1109,7 +1110,7 @@ function kihiraBSMA(A){   // Appendix A — B_SMA natural band from A_SMA (mm); 
 /* ---- Miki/Kihira composition multiplier on the UK PLATEAU rate -------------
    The UK plateau k = 0.41 is a MEASUREMENT, made on the COR-TEN B that TRRL
    exposed (LR857 Table 1 -> TRRL_COMP). Kihira's alloy conversion A/A_SMA
-   (Miki Eq 3) multiplies A in Y = A*t^B, so within that model it scales the
+   (Eq (13)) multiplies A in Y = A*t^B, so within that model it scales the
    whole curve, long term included -- which is what a plateau multiplier must do.
    Taken as a RATIO against the TRRL anchor, so the absolute A_SMA calibration
    cancels and the anchor material returns 1.00 by construction (checked: the
@@ -1129,8 +1130,8 @@ function kihiraBSMA(A){   // Appendix A — B_SMA natural band from A_SMA (mm); 
    Morcillo's measured A588-vs-A242 margin of 50-100% implies 0.21-0.29. The
    exposure programme is what settles it. */
 function mikiAr(V){const iv=1/clamp(V,0.9,2.5);
-  return -0.144+4.95*iv-13.37*iv*iv+15.03*iv*iv*iv-5.45*iv*iv*iv*iv;}   // Miki Eq 3  A/A_SMA
-function mikiBr(V){return 0.5545+0.45/clamp(V,0.9,2.5);}                // Miki Eq 4  B/B_SMA
+  return -0.144+4.95*iv-13.37*iv*iv+15.03*iv*iv*iv-5.45*iv*iv*iv*iv;}   // Eq (13)  A_S/A_SMA
+function mikiBr(V){return 0.5545+0.45/clamp(V,0.9,2.5);}                // Eq (14)  B_S/B_SMA
 function kMiki(comp,kfill){   // plateau multiplier for this grade, vs the TRRL-exposed anchor
   const vG=mikiV(comp||{},kfill), vA=mikiV(TRRL_COMP,kfill);
   const arG=mikiAr(vG), arA=mikiAr(vA);
@@ -1138,11 +1139,12 @@ function kMiki(comp,kfill){   // plateau multiplier for this grade, vs the TRRL-
   return {vG:vG,vA:vA,arG:arG,arA:arA,inBand:inBand,mult:inBand?arG/arA:1};}
 function kihira(ASMA,comp,k){   // ASMA = JIS-SMA first-year loss (mm, the env "partial severity") → kinetics + Appendix A B_SMA band
   const A=ASMA, V=clamp(mikiV(comp,k),0.9,2.5), iv=1/V;
-  const Ar=-0.144+4.95*iv-13.37*iv*iv+15.03*iv*iv*iv-5.45*iv*iv*iv*iv;   // Eq 3  A/A_SMA
-  const Br=0.5545+0.45*iv;                                              // Eq 4  B/B_SMA
+  const Ar=-0.144+4.95*iv-13.37*iv*iv+15.03*iv*iv*iv-5.45*iv*iv*iv*iv;   // Eq (13)  A_S/A_SMA
+  const Br=0.5545+0.45*iv;                                              // Eq (14)  B_S/B_SMA
   const bs=kihiraBSMA(A);
   return {V,ASMA:A,Ar,Br,BSMA:bs.mid,BU:bs.U,BL:bs.L,bGradeU:clamp(bs.U*Br,0.30,1.2),bGradeL:clamp(bs.L*Br,0.30,1.2),r1mult:Ar,b:clamp(bs.mid*Br,0.30,1.0)};}
-/* Kihira Eq 5 regional-corrosiveness index Z → Eq 6 A_SMA (mm), horizontal set-up. a=10⁶, d=0.05, Ea=50 kJ/mol are the paper's
+/* Regional corrosiveness index Z, Eq (4) → A_SMA (mm) horizontal, Eq (5). Numbering per
+   Kihira 2005 JSCE 780/I-70, the source read for this tool. a=10⁶, d=0.05, Ea=50 kJ/mol are the paper's
    PUBLISHED constants; j (wind) and e (salt·SO₂ inhibition) are NOT published by Kihira — reasoned defaults 0.09 / 10 (Node-tuned
    to reproduce the paper's Chiba worked example A_SMA≈0.049 mm → >1 mm/100 yr). Uses the tool's fetched TOW/T/Sd/Pd. */
 function kihiraZ(I,dev){
